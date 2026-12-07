@@ -89,6 +89,31 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .hint{font-size:13px;color:var(--mute);margin:0}
 .cerr{font-size:13px;color:var(--danger);margin:0}
 .cerr:empty{display:none}
+.scanbox{display:flex;gap:6px;flex:1 1 280px;min-width:200px}
+.scanbox input{flex:1;min-width:0;padding:11px 14px;border:2px solid var(--accent);border-radius:10px;background:var(--panel);color:var(--ink);font-size:16px}
+.camBtn{padding:0 14px;border:0;background:var(--accent);color:var(--accent-ink);border-radius:10px;font-weight:700;white-space:nowrap}
+.scanmsg{margin:0;font-size:14px;color:var(--accent);min-height:20px}
+.scanmsg.bad{color:var(--danger)}
+.code{font-size:11px;color:var(--mute)}
+.cam{position:fixed;inset:0;background:rgba(8,16,20,.9);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:30}
+.cam.on{display:flex}
+.cam video{width:100%;max-width:520px;border-radius:14px;background:#000;aspect-ratio:4/3;object-fit:cover}
+.cam p{color:#fff;margin:0;text-align:center;max-width:520px}
+.cam button{padding:12px 28px;border:0;border-radius:10px;background:var(--hi);color:var(--hi-ink);font-weight:800}
+.dcustom{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--mute);font-size:14px}
+.dcustom label{flex:1}
+.dcustom input{width:96px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:15px}
+.seg2{display:flex;gap:4px}
+.seg2 button{padding:4px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--panel)}
+.seg2 button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pbox{display:none;margin-top:8px;font-size:14px;color:var(--mute)}
+.pbox.on{display:block}
+.pbox input{margin-top:4px;font-size:16px}
+.custrow{display:flex;gap:6px;align-items:center;margin:10px 0 6px}
+.custrow label{font-size:14px;color:var(--mute)}
+.custrow select{flex:1;min-width:0;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.custrow button{padding:8px 12px;border:1.5px solid var(--accent);background:none;color:var(--accent);border-radius:8px;font-weight:700}
+.hint:empty{display:none}
 @media (max-width:900px){.app{grid-template-columns:1fr}.side{position:static;max-height:none}.lines{max-height:260px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -98,10 +123,15 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
   <section class="main">
     <header>
       <h1>Counter</h1>
-      <div class="stats mono"><span>Sales today <b id="sCount">0</b></span><span>Takings <b id="sTotal">Rs 0</b></span></div>
+      <div class="stats mono"><span>Sales today <b id="sCount">0</b></span><span>Takings <b id="sTotal">Rs 0</b></span><span>Owed to you <b id="sOwed">Rs 0</b></span></div>
     </header>
     <div class="tools">
+      <div class="scanbox">
+        <input id="scan" class="mono" inputmode="text" autocomplete="off" placeholder="Scan or type barcode, press Enter" aria-label="Barcode">
+        <button class="camBtn" id="camBtn">Use camera</button>
+      </div>
       <input class="search" id="q" type="search" placeholder="Search items" aria-label="Search items">
+      <p class="scanmsg" id="scanMsg" aria-live="polite" style="flex-basis:100%"></p>
     </div>
     <div class="cats" id="cats" role="group" aria-label="Categories"></div>
     <div class="grid" id="grid"></div>
@@ -110,10 +140,18 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
   <aside class="side">
     <div class="receipt">
       <h2>Current sale <span class="mono" id="rno"></span></h2>
+      <div class="custrow"><label for="cust">Customer</label><select id="cust"></select><button id="custNew">New</button></div>
+      <div class="cform" id="nform"><input id="nname" placeholder="Customer name" aria-label="Customer name"><input id="nphone" inputmode="tel" placeholder="Phone (optional)" aria-label="Phone"><p class="cerr" id="nerr"></p><button class="go" id="nadd">Save customer</button></div>
+      <p class="hint" id="cbal"></p>
       <ul class="lines" id="lines"></ul>
       <div class="disc"><span>Discount</span>
         <button data-d="0" aria-pressed="true">0%</button><button data-d="5" aria-pressed="false">5%</button><button data-d="10" aria-pressed="false">10%</button>
       </div>
+      <div class="dcustom"><label for="dcv">Custom discount</label>
+        <div class="seg2" id="dunit" role="group" aria-label="Discount unit"><button data-u="pct" aria-pressed="true">%</button><button data-u="amt" aria-pressed="false">Rs</button></div>
+        <input id="dcv" class="mono" type="number" inputmode="decimal" min="0" placeholder="0">
+      </div>
+      <p class="cerr" id="derr"></p>
       <ul class="lines credits" id="credits"></ul>
       <button class="addc" id="addc">+ Add trade-in or exchange</button>
       <div class="cform" id="cform">
@@ -138,15 +176,22 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
         <button data-m="wallet" aria-pressed="false">Wallet</button>
       </div>
       <div class="cash on" id="cash">
-        <label for="tender" class="change" style="display:block;margin:10px 0 4px">Cash received</label>
+        <label for="tender" class="change" style="display:block;margin:10px 0 4px">Amount received</label>
         <input id="tender" class="mono" type="number" inputmode="numeric" min="0" placeholder="0">
-        <div class="quick" id="quick"></div>
+        
         <div class="change" id="chg">Change due <b class="mono">Rs 0</b></div>
+        <div class="pbox" id="pbox"><label for="pname">Customer name or phone, for the balance</label><input id="pname" autocomplete="off" placeholder="e.g. Ali, 0300 1234567"></div>
       </div>
       <button class="charge" id="charge" disabled>Charge Rs 0</button>
       <button class="clear" id="clear">Clear sale</button>
     </div>
   </aside>
+</div>
+
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Camera barcode scanner">
+  <video id="vid" playsinline muted></video>
+  <p id="camMsg"></p>
+  <button id="camDone">Done scanning</button>
 </div>
 
 <div class="done" id="done" role="dialog" aria-modal="true" aria-labelledby="dt">
@@ -167,7 +212,8 @@ const ITEMS=[
  {n:"Gulab jamun",p:180,c:"Sweets"},{n:"Kheer",p:230,c:"Sweets"},{n:"Brownie",p:280,c:"Sweets"}
 ];
 const CATS=["All","Drinks","Food","Snacks","Sweets"];
-const st={cat:"All",q:"",cart:{},credits:[],disc:0,method:"cash",rno:1,count:0,takings:0};
+ITEMS.forEach((x,i)=>x.b=String(8901000100000+i*37));
+const st={cat:"All",q:"",cart:{},credits:[],disc:0,dcv:0,dunit:"pct",owed:0,debts:[],custs:[{n:"Ali Khan",p:"0300 1234567",owed:0},{n:"Sara Ahmed",p:"0321 7654321",owed:0}],cust:-1,method:"cash",rno:1,count:0,takings:0};
 const $=id=>document.getElementById(id);
 const rs=v=>"Rs "+Math.round(v).toLocaleString("en-US");
 const ini=n=>n.replace(/\(.*\)/,"").trim().split(" ").slice(0,2).map(w=>w[0]).join("").toUpperCase();
@@ -177,11 +223,11 @@ function renderCats(){
 }
 function renderGrid(){
   const list=ITEMS.map((x,i)=>({...x,i})).filter(x=>(st.cat==="All"||x.c===st.cat)&&x.n.toLowerCase().includes(st.q.toLowerCase()));
-  $("grid").innerHTML=list.length?list.map(x=>`<button class="item" data-i="${x.i}"><span class="mark">${ini(x.n)}</span><span class="n">${x.n}</span><span class="p mono">${rs(x.p)}</span></button>`).join(""):`<p class="empty">No items match “${st.q.replace(/</g,"&lt;")}”. Try a shorter search.</p>`;
+  $("grid").innerHTML=list.length?list.map(x=>`<button class="item" data-i="${x.i}"><span class="mark">${ini(x.n)}</span><span class="n">${x.n}</span><span class="p mono">${rs(x.p)}</span><span class="code mono">${x.b}</span></button>`).join(""):`<p class="empty">No items match “${st.q.replace(/</g,"&lt;")}”. Try a shorter search.</p>`;
 }
 function totals(){
   const sub=Object.entries(st.cart).reduce((s,[i,q])=>s+ITEMS[i].p*q,0);
-  const dsc=sub*st.disc/100, tax=(sub-dsc)*0.05, cr=st.credits.reduce((s,c)=>s+c.v,0);
+  let dsc=st.dcv>0?(st.dunit==="amt"?st.dcv:sub*st.dcv/100):sub*st.disc/100;dsc=Math.min(dsc,sub);const tax=(sub-dsc)*0.05, cr=st.credits.reduce((s,c)=>s+c.v,0);
   return{sub,dsc,tax,cr,tot:sub-dsc+tax-cr};
 }
 function renderCart(){
@@ -197,15 +243,18 @@ function renderCart(){
   updateCash();
 }
 function updateCash(){
-  const t=Math.round(totals().tot), tender=+$("tender").value||0;
+  const t=Math.round(totals().tot);if(!st.tt)$("tender").value=t>0?t:"";const tender=+$("tender").value||0;
   const cash=st.method==="cash";
   const has=Object.keys(st.cart).length||st.credits.length;
-  $("cash").classList.toggle("on",cash&&t>0);
-  $("charge").disabled=!has||(t>0&&cash&&tender<t);
-  $("chg").innerHTML=tender>=t&&t>0?`Change due <b class="mono">${rs(tender-t)}</b>`:(t>0?`Still needed <b class="mono">${rs(Math.max(t-tender,0))}</b>`:`Change due <b class="mono">Rs 0</b>`);
-  const r=Math.ceil(t/500)*500;
-  const opts=[...new Set([t,r,r+500,r+1000].filter(v=>v>0))];
-  $("quick").innerHTML=opts.map((v,k)=>`<button data-q="${v}">${k===0?"Exact ":""}${rs(v)}</button>`).join("");
+  $("cash").classList.toggle("on",t>0);
+  const partial=t>0&&tender<t, over=t>0&&!cash&&tender>t;
+  $("pbox").classList.toggle("on",partial&&tender>0&&st.cust<0);
+  $("charge").disabled=!has||(t>0&&(tender<=0||over||(partial&&st.cust<0&&!$("pname").value.trim())));
+  if(has&&t>0)$("charge").textContent=partial&&tender>0?"Take "+rs(tender)+" now, "+rs(t-tender)+" due":"Charge "+rs(t);
+  $("chg").innerHTML=t<=0?`Change due <b class="mono">Rs 0</b>`:over?`Card or wallet can’t be more than the total.`:partial?`Balance due <b class="mono">${rs(t-tender)}</b>`:`Change due <b class="mono">${rs(tender-t)}</b>`;
+  
+  
+  
 }
 function add(i){st.cart[i]=(st.cart[i]||0)+1;renderCart()}
 $("grid").onclick=e=>{const b=e.target.closest(".item");if(b)add(b.dataset.i)};
@@ -219,7 +268,7 @@ $("lines").onclick=e=>{
   renderCart();
 };
 document.querySelector(".disc").onclick=e=>{
-  const b=e.target.closest("button");if(!b)return;st.disc=+b.dataset.d;
+  const b=e.target.closest("button");if(!b)return;st.disc=+b.dataset.d;st.dcv=0;$("dcv").value="";$("derr").textContent="";
   document.querySelectorAll(".disc button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderCart();
 };
 $("methods").onclick=e=>{
@@ -227,19 +276,21 @@ $("methods").onclick=e=>{
   document.querySelectorAll("#methods button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   $("cash").classList.toggle("on",st.method==="cash");updateCash();
 };
-$("quick").onclick=e=>{const b=e.target.closest("button");if(b){$("tender").value=b.dataset.q;updateCash()}};
-$("tender").oninput=updateCash;
-function reset(){st.cart={};st.credits=[];$("cform").classList.remove("on");st.disc=0;$("tender").value="";
+
+$("pname").oninput=updateCash;
+$("tender").oninput=()=>{st.tt=true;updateCash()};
+function reset(){st.cart={};st.credits=[];$("cform").classList.remove("on");st.dcv=0;$("dcv").value="";$("derr").textContent="";setUnit("pct");st.disc=0;st.tt=false;$("pname").value="";st.cust=-1;renderCust();$("nform").classList.remove("on");$("tender").value="";
   document.querySelectorAll(".disc button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.d==="0"));
   $("rno").textContent="#"+String(st.rno).padStart(4,"0");renderCart()}
 $("clear").onclick=reset;
 $("charge").onclick=()=>{
   const t=Math.round(totals().tot),tender=+$("tender").value||0,cash=st.method==="cash";
-  st.count++;st.takings+=t;
-  $("sCount").textContent=st.count;$("sTotal").textContent=rs(st.takings);
-  $("dAmt").textContent=rs(Math.abs(t));$("dt").textContent=t>0?"Payment received":t<0?"Pay the customer":"Exchange complete";
-  $("dMeta").textContent="Receipt #"+String(st.rno).padStart(4,"0")+" · "+({cash:"Cash",card:"Card",wallet:"Wallet"})[st.method];
-  $("dChg").textContent=t<0?"Hand "+rs(-t)+" to the customer":(t>0&&cash?"Give change: "+rs(tender-t):"");
+  const partial=t>0&&tender<t, paid=t>0?Math.min(tender,t):t, owe=partial?t-tender:0;
+  st.count++;st.takings+=paid;st.owed+=owe;if(owe){const who=st.cust>=0?st.custs[st.cust].n:$("pname").value.trim();st.debts.push({r:st.rno,who,v:owe});if(st.cust>=0)st.custs[st.cust].owed+=owe}
+  $("sCount").textContent=st.count;$("sOwed").textContent=rs(st.owed);$("sTotal").textContent=rs(st.takings);
+  $("dAmt").textContent=rs(owe?paid:Math.abs(t));$("dt").textContent=owe?"Partial payment received":t>0?"Payment received":t<0?"Pay the customer":"Exchange complete";
+  $("dMeta").textContent="Receipt #"+String(st.rno).padStart(4,"0")+" · "+({cash:"Cash",card:"Card",wallet:"Wallet"})[st.method]+" · "+(st.cust>=0?st.custs[st.cust].n:"Walk-in");
+  $("dChg").textContent=t<0?"Hand "+rs(-t)+" to the customer":(owe?"Balance due from "+(st.cust>=0?st.custs[st.cust].n:$("pname").value.trim())+": "+rs(owe):t>0&&cash?"Give change: "+rs(tender-t):"");
   st.rno++;$("done").classList.add("on");$("next").focus();
 };
 $("next").onclick=()=>{$("done").classList.remove("on");reset()};
@@ -254,7 +305,62 @@ $("cadd").onclick=()=>{
   $("cname").value="";$("cval").value="";$("cform").classList.remove("on");renderCart();
 };
 $("credits").onclick=e=>{const b=e.target.closest("button");if(b){st.credits.splice(+b.dataset.k,1);renderCart()}};
+let actx;
+function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?1100:220;g.gain.value=.08;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(ok?.09:.25))}catch(e){}}
+function say(t,bad){const m=$("scanMsg");m.textContent=t;m.className="scanmsg"+(bad?" bad":"")}
+function scan(code){
+  code=String(code).trim();if(!code)return false;
+  const i=ITEMS.findIndex(x=>x.b===code);
+  if(i<0){beep(false);say("No item with code "+code+". Check the code or search by name.",true);return false}
+  add(i);beep(true);say("Added "+ITEMS[i].n+" · "+rs(ITEMS[i].p));return true;
+}
+$("scan").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();scan(e.target.value);e.target.value=""}});
+let stream,timer,last="",lastT=0;
+async function openCam(){
+  $("cam").classList.add("on");$("camMsg").textContent="Starting camera…";
+  if(!("BarcodeDetector" in window)){$("camMsg").textContent="This browser can’t read barcodes with the camera. Use a handheld scanner or type the code.";return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("camMsg").textContent="Camera isn’t available here. Use a handheld scanner or type the code.";return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+    const v=$("vid");v.srcObject=stream;await v.play();
+    const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39","qr_code"]});
+    $("camMsg").textContent="Point the camera at a barcode. Scanning stays on until you tap Done.";
+    timer=setInterval(async()=>{
+      try{const r=await det.detect(v);if(r.length){const c=r[0].rawValue,n=Date.now();if(c!==last||n-lastT>1800){last=c;lastT=n;scan(c);$("camMsg").textContent=$("scanMsg").textContent}}}catch(e){}
+    },250);
+  }catch(err){$("camMsg").textContent="Camera blocked. Allow camera access in your browser, or use a handheld scanner."}
+}
+function closeCam(){clearInterval(timer);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("vid").srcObject=null;$("cam").classList.remove("on")}
+$("camBtn").onclick=openCam;$("camDone").onclick=closeCam;
+function setUnit(u){st.dunit=u;document.querySelectorAll("#dunit button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.u===u))}
+function customDisc(){
+  const sub=totals().sub,msg=$("derr");let v=+$("dcv").value||0;msg.textContent="";
+  if(v<0)v=0;
+  if(st.dunit==="pct"&&v>100){v=100;$("dcv").value=100;msg.textContent="Discount can’t be more than 100%."}
+  if(st.dunit==="amt"&&v>sub){v=sub;$("dcv").value=sub||"";msg.textContent="Discount can’t be more than the subtotal."}
+  st.dcv=v;
+  if(v>0){st.disc=0;document.querySelectorAll(".disc button").forEach(x=>x.setAttribute("aria-pressed","false"))}
+  else document.querySelectorAll(".disc button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.d===st.disc));
+  renderCart();
+}
+$("dcv").oninput=customDisc;
+$("dunit").onclick=e=>{const b=e.target.closest("button");if(!b)return;setUnit(b.dataset.u);customDisc()};
+function renderCust(){
+  $("cust").innerHTML='<option value="-1">Walk-in customer</option>'+st.custs.map((c,i)=>`<option value="${i}">${esc(c.n)}${c.p?" · "+esc(c.p):""}</option>`).join("");
+  $("cust").value=String(st.cust);
+  const c=st.custs[st.cust];
+  $("cbal").textContent=c&&c.owed>0?c.n+" owes "+rs(c.owed)+" from earlier sales.":"";
+}
+$("cust").onchange=e=>{st.cust=+e.target.value;renderCust();updateCash()};
+$("custNew").onclick=()=>{$("nform").classList.toggle("on");$("nname").focus()};
+$("nadd").onclick=()=>{
+  const n=$("nname").value.trim(),p=$("nphone").value.trim();
+  if(!n){$("nerr").textContent="Enter the customer’s name.";return}
+  st.custs.push({n,p,owed:0});st.cust=st.custs.length-1;
+  $("nname").value="";$("nphone").value="";$("nerr").textContent="";$("nform").classList.remove("on");renderCust();updateCash();
+};
 renderCats();renderGrid();reset();
+if(matchMedia("(pointer:fine)").matches)$("scan").focus();
 </script>
 </body>
 </html>
